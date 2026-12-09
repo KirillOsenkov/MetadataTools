@@ -281,6 +281,7 @@ Report file: {reportFile}");
     {
         int appConfigCount = appConfigFiles.Count;
         var allAppConfigNames = appConfigFiles.Select(f => f.FileName).ToArray();
+        bool isNetCoreApp = IsNetCoreApp();
 
         foreach (var versionMismatch in versionMismatchesByName.Values.SelectMany(list => list))
         {
@@ -289,7 +290,22 @@ Report file: {reportFile}");
                 continue;
             }
 
-            string referencedFullName = versionMismatch.ExpectedReference.FullName;
+            var expected = versionMismatch.ExpectedReference;
+            var actual = versionMismatch.ActualAssembly.Name;
+            // Modern .NET (.NET Core / .NET 5+) permits same-identity upward binding in its default load context.
+            // Only apply this when every scanned entry point targets modern .NET.
+            // .NET Framework may require redirects; missing-API checks remain independent of version binding.
+            if (isNetCoreApp &&
+                actual.Version > expected.Version &&
+                string.Equals(actual.Name, expected.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(actual.Culture, expected.Culture, StringComparison.OrdinalIgnoreCase) &&
+                actual.IsWindowsRuntime == expected.IsWindowsRuntime &&
+                actual.GetToken() == expected.GetToken())
+            {
+                continue;
+            }
+
+            string referencedFullName = expected.FullName;
             if (referencedFullName.StartsWith("netstandard,"))
             {
                 continue;

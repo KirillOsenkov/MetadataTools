@@ -431,6 +431,13 @@ Report file: {checkResult.ReportFile}");
             }
         }
 
+        private bool IsNetCoreApp()
+        {
+            var entryPoints = assemblyDefinitionsExamined.Where(a => a.MainModule.EntryPoint != null).ToArray();
+            return entryPoints.Length > 0 && entryPoints.All(a =>
+                GetTargetFramework(a)?.StartsWith("netcoreapp", StringComparison.Ordinal) == true);
+        }
+
         public void CheckAssemblyReferenceVersion(
             AssemblyDefinition referencing,
             AssemblyDefinition referenced,
