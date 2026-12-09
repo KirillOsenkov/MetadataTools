@@ -396,7 +396,20 @@ Report file: {checkResult.ReportFile}");
                 return;
             }
 
-            var closure = GetClosure(commandLine.ClosureRootFiles);
+            HashSet<string> closure = new(CommandLine.PathComparer);
+            BuildClosure(commandLine.ClosureRootFiles);
+
+            void BuildClosure(IEnumerable<string> assemblies)
+            {
+                foreach (var assembly in assemblies)
+                {
+                    if (closure.Add(assembly) && referenceMap.TryGetValue(assembly, out var references))
+                    {
+                        BuildClosure(references);
+                    }
+                }
+            }
+
             var allFiles = commandLine.GetFilesInAllDirectories();
 
             foreach (var file in allFiles)
@@ -418,45 +431,11 @@ Report file: {checkResult.ReportFile}");
             }
         }
 
-        private HashSet<string> GetClosure(IEnumerable<string> roots)
+        private bool IsNetCoreApp()
         {
-            HashSet<string> closure = new(CommandLine.PathComparer);
-            BuildClosure(roots);
-            return closure;
-
-            void BuildClosure(IEnumerable<string> assemblies)
-            {
-                foreach (var assembly in assemblies)
-                {
-                    if (closure.Add(assembly) && referenceMap.TryGetValue(assembly, out var references))
-                    {
-                        BuildClosure(references);
-                    }
-                }
-            }
-        }
-
-        private HashSet<string> GetNetCoreOnlyClosure()
-        {
-            // A .NET Standard library can belong to both a modern and a desktop host.
-            var hosts = assemblyDefinitionsExamined
-                .Where(a => referenceMap.ContainsKey(a.MainModule.FileName) && a.MainModule.EntryPoint != null)
-                .ToLookup(a => GetTargetFramework(a)?.StartsWith("netcoreapp", StringComparison.Ordinal) == true,
-                    a => a.MainModule.FileName);
-            var nonModern = GetClosure(hosts[false]);
-            // Excluded or unresolved dependencies can hide a path from a desktop/unknown host.
-            // Without a complete non-framework graph, modern-only reachability is not proven.
-            if (assemblyDefinitionsExamined.Any(a =>
-                nonModern.Contains(a.MainModule.FileName) && !Framework.IsNetFrameworkAssembly(a) &&
-                (!referenceMap.TryGetValue(a.MainModule.FileName, out var references) ||
-                    references.Count() != a.MainModule.AssemblyReferences.Count)))
-            {
-                return new HashSet<string>(CommandLine.PathComparer);
-            }
-
-            var modern = GetClosure(hosts[true]);
-            modern.ExceptWith(nonModern);
-            return modern;
+            var entryPoints = assemblyDefinitionsExamined.Where(a => a.MainModule.EntryPoint != null).ToArray();
+            return entryPoints.Length > 0 && entryPoints.All(a =>
+                GetTargetFramework(a)?.StartsWith("netcoreapp", StringComparison.Ordinal) == true);
         }
 
         public void CheckAssemblyReferenceVersion(

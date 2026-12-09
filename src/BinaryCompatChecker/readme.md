@@ -150,11 +150,9 @@ A clean baseline is an empty file (no diagnostics).
 
 ### .NET Core assembly versions
 
-By design, the checker does not report a version mismatch for a .NET Core or .NET 5+ app when the resolved assembly has the same identity and a higher version. A lower version is still reported, and a higher version that lacks a required type or method still produces a missing-API diagnostic. This models the [default AssemblyLoadContext version rule](https://learn.microsoft.com/dotnet/core/dependency-loading/understanding-assemblyloadcontext#versioning-rules); it does not simulate custom loaders or predict which file the runtime will select.
+By design, the checker does not report a version mismatch for a .NET Core or .NET 5+ app when the resolved assembly has the same identity and a higher version. A lower version remains subject to the existing version-mismatch checks and exclusions, and a higher version that lacks a required type or method still produces a missing-API diagnostic. This models the [default AssemblyLoadContext version rule](https://learn.microsoft.com/dotnet/core/dependency-loading/understanding-assemblyloadcontext#versioning-rules); it does not simulate custom loaders or predict which file the runtime will select.
 
-Include the managed application entry point in the scan. The checker follows its static references, including through .NET Standard libraries. Library-only inputs, libraries also reached from a scanned desktop or unknown entry point, and scans that include an app.config keep the original version checks. If a desktop or unknown host's dependency graph is incomplete because of excluded or unresolved assemblies, the scan also keeps the original version checks. The existing `-ignoreVersionMismatch` switch is broader: it can also hide downgrades.
-
-Version-mismatch messages include the referring assembly's version. If you have existing exact-text baselines, review those changed lines; `-ignoreSourceVersions` ignores just the source version during comparison.
+Include the managed application entry point in the scan. The rule applies only when every scanned entry point targets .NET Core or .NET 5+; library-only inputs and scans that also contain a .NET Framework or unknown entry point keep the original version checks. The existing `-ignoreVersionMismatch` switch is broader: it can also hide downgrades.
 
 ### Baseline / report directories
 
@@ -368,4 +366,4 @@ CI builds can publish the "real" `BinaryCompatReport.txt` as a build artifact so
 dotnet test src\BinaryCompatChecker.Tests\BinaryCompatChecker.Tests.csproj
 ```
 
-The tests run on both checker target frameworks. They generate temporary assembly metadata to cover version upgrades and downgrades, host reachability, app.config handling, identity mismatches, and missing members. They do not require an installed `checkbinarycompat` tool.
+The tests run on both checker target frameworks. They generate temporary assembly metadata to cover version upgrades and downgrades, entry-point target frameworks, identity mismatches, and missing members. They do not require an installed `checkbinarycompat` tool.

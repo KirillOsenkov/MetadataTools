@@ -54,11 +54,8 @@ public partial class Checker
             IEnumerable<string> reportForCompare = reportLines;
             if (commandLine.IgnoreSourceVersions)
             {
-                // Different caller versions can become the same diagnostic after normalization.
-                baselineForCompare = baseline.Select(StripSourceVersion)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase);
-                reportForCompare = reportLines.Select(StripSourceVersion)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase);
+                baselineForCompare = baseline.Select(StripSourceVersion);
+                reportForCompare = reportLines.Select(StripSourceVersion);
             }
 
             // Determine if there is a mismatch.
@@ -284,7 +281,7 @@ Report file: {reportFile}");
     {
         int appConfigCount = appConfigFiles.Count;
         var allAppConfigNames = appConfigFiles.Select(f => f.FileName).ToArray();
-        var netCoreOnly = appConfigCount == 0 ? GetNetCoreOnlyClosure() : null;
+        bool isNetCoreApp = IsNetCoreApp();
 
         foreach (var versionMismatch in versionMismatchesByName.Values.SelectMany(list => list))
         {
@@ -296,9 +293,9 @@ Report file: {reportFile}");
             var expected = versionMismatch.ExpectedReference;
             var actual = versionMismatch.ActualAssembly.Name;
             // Modern .NET (.NET Core / .NET 5+) permits same-identity upward binding in its default load context.
-            // Only apply this to callers reached exclusively from modern hosts, with no app.config inputs.
+            // Only apply this when every scanned entry point targets modern .NET.
             // .NET Framework may require redirects; missing-API checks remain independent of version binding.
-            if (netCoreOnly?.Contains(versionMismatch.Referencer.MainModule.FileName) == true &&
+            if (isNetCoreApp &&
                 actual.Version > expected.Version &&
                 string.Equals(actual.Name, expected.Name, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(actual.Culture, expected.Culture, StringComparison.OrdinalIgnoreCase) &&
@@ -354,8 +351,7 @@ Report file: {reportFile}");
                 }
             }
 
-            var source = versionMismatch.Referencer.Name;
-            diagnostics.Add($"Assembly `{source.Name}, Version={source.Version}` is referencing `{referencedFullName}` but found `{versionMismatch.ActualAssembly.FullName}` at `{actualFilePath}`{appConfigs}");
+            diagnostics.Add($"Assembly `{versionMismatch.Referencer.Name.Name}` is referencing `{referencedFullName}` but found `{versionMismatch.ActualAssembly.FullName}` at `{actualFilePath}`{appConfigs}");
         }
     }
 

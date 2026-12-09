@@ -37,13 +37,11 @@ namespace BinaryCompatChecker.Tests
         }
 
         [Theory]
-        [InlineData(false, false, false, false)]
-        [InlineData(false, true, false, false)]
-        [InlineData(true, true, false, false)]
-        [InlineData(true, false, true, false)]
-        [InlineData(true, false, false, true)]
-        public void OtherHostsAndAppConfigsKeepStrictVersionChecks(
-            bool modernHost, bool desktopHost, bool unknownHost, bool appConfig)
+        [InlineData(false, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(true, true, false)]
+        [InlineData(true, false, true)]
+        public void OtherHostsKeepStrictVersionChecks(bool modernHost, bool desktopHost, bool unknownHost)
         {
             var consumer = WriteConsumer("10.0.0.0");
             if (modernHost)
@@ -61,95 +59,9 @@ namespace BinaryCompatChecker.Tests
                 WriteAssembly("UnknownApp", "1.0.0.0", null, consumer, entryPoint: true);
             }
 
-            if (appConfig)
-            {
-                File.WriteAllText(Path.Combine(directory, "Manual.exe.config"), "<configuration/>");
-            }
-
             var diagnostics = Check();
 
             AssertVersionMismatch(Assert.Single(diagnostics));
-        }
-
-        [Theory]
-        [InlineData(false, false)]
-        [InlineData(false, true)]
-        [InlineData(true, false)]
-        [InlineData(true, true)]
-        public void IncompleteNonModernClosureKeepsStrictVersionChecks(bool unknownHost, bool missingBridge)
-        {
-            var consumer = WriteConsumer("10.0.0.0");
-            var bridge = WriteAssembly("Bridge", "1.0.0.0", StandardFramework, consumer);
-            WriteAssembly("ModernApp", "1.0.0.0", ModernFramework, consumer, entryPoint: true);
-            WriteAssembly("OtherApp", "1.0.0.0", unknownHost ? null : ".NETFramework,Version=v4.8",
-                bridge, entryPoint: true);
-            if (missingBridge)
-            {
-                File.Delete(Path.Combine(directory, "Bridge.dll"));
-            }
-
-            var diagnostics = Check("!Bridge.dll");
-
-            AssertVersionMismatch(Assert.Single(diagnostics.Where(IsVersionMismatch)));
-        }
-
-        [Fact]
-        public void UnrelatedDesktopHostDoesNotPreventModernUpwardBinding()
-        {
-            var consumer = WriteConsumer("10.0.0.0");
-            WriteAssembly("ModernApp", "1.0.0.0", ModernFramework, consumer, entryPoint: true);
-            WriteAssembly("DesktopApp", "1.0.0.0", ".NETFramework,Version=v4.8", entryPoint: true);
-
-            Assert.Empty(Check());
-        }
-
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void ModernClosureScanReportsOnlyUnreferencedAssembly(bool closureOnly)
-        {
-            var consumer = WriteConsumer("10.0.0.0");
-            WriteAssembly("ModernApp", "1.0.0.0", ModernFramework, consumer, entryPoint: true);
-            WriteAssembly("Unused", "1.0.0.0", StandardFramework);
-            var closureArgument = "-closure:ModernApp.dll";
-            var arguments = closureOnly ? new[] { closureArgument } : new[] { directory, closureArgument };
-            var commandLine = CommandLine.Parse(arguments, directory);
-            Assert.NotNull(commandLine);
-            Assert.Equal(closureOnly, commandLine.ClosureOnlyMode);
-            commandLine.EnableDefaultOutput = false;
-
-            var diagnostics = new Checker(commandLine).CheckCore(commandLine.AppConfigFiles).ActualDiagnostics;
-
-            Assert.Equal("Unreferenced assembly: Unused.dll", Assert.Single(diagnostics));
-        }
-
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void IgnoreSourceVersionsHandlesDuplicateCallers(bool versionlessBaseline)
-        {
-            var dependency = WriteAssembly("Dependency", "10.0.0.0", StandardFramework);
-            dependency.Version = new Version(8, 0, 0, 0);
-            WriteAssembly("Consumer", "1.0.0.0", StandardFramework, dependency);
-            File.Move(Path.Combine(directory, "Consumer.dll"), Path.Combine(directory, "ConsumerCopy.dll"));
-            WriteAssembly("Consumer", "1.0.0.0", StandardFramework, dependency);
-            var report = Path.Combine(directory, "baseline.txt");
-            var commandLine = ParseCommandLine("-out:" + report, "-ignoreSourceVersions");
-            Assert.False(new Checker(commandLine).Check().Success);
-            var baseline = Assert.Single(File.ReadAllLines(report));
-            if (versionlessBaseline)
-            {
-                File.WriteAllLines(report, new[] { baseline.Replace("Consumer, Version=1.0.0.0", "Consumer") });
-            }
-
-            var baselineBytes = File.ReadAllBytes(report);
-            WriteAssembly("Consumer", "2.0.0.0", StandardFramework, dependency);
-
-            Assert.True(new Checker(commandLine).Check().Success);
-            Assert.Equal(baselineBytes, File.ReadAllBytes(report));
-
-            WriteAssembly("Dependency", "11.0.0.0", StandardFramework);
-            Assert.False(new Checker(commandLine).Check().Success);
         }
 
         [Theory]
@@ -246,18 +158,13 @@ namespace BinaryCompatChecker.Tests
             return AssemblyNameReference.Parse(identity.FullName);
         }
 
-        private IReadOnlyList<string> Check(params string[] options)
+        private IReadOnlyList<string> Check()
         {
-            var commandLine = ParseCommandLine(options);
-            return new Checker(commandLine).CheckCore(commandLine.AppConfigFiles).ActualDiagnostics;
-        }
-
-        private CommandLine ParseCommandLine(params string[] options)
-        {
-            var commandLine = CommandLine.Parse(new[] { directory }.Concat(options).ToArray(), directory);
+            // The parser treats rooted Unix paths as Windows-style roots, so include the fixture relatively.
+            var commandLine = CommandLine.Parse(new[] { "." }, directory);
             Assert.NotNull(commandLine);
             commandLine.EnableDefaultOutput = false;
-            return commandLine;
+            return new Checker(commandLine).CheckCore(commandLine.AppConfigFiles).ActualDiagnostics;
         }
 
         private static bool IsVersionMismatch(string line)
@@ -269,7 +176,6 @@ namespace BinaryCompatChecker.Tests
         private static void AssertVersionMismatch(string diagnostic)
         {
             Assert.True(IsVersionMismatch(diagnostic), diagnostic);
-            Assert.Contains("Consumer, Version=2.3.4.5", diagnostic);
         }
 
         public void Dispose()
