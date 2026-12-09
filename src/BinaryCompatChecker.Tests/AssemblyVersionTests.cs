@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.Versioning;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
@@ -82,7 +81,7 @@ namespace BinaryCompatChecker.Tests
 
             var diagnostics = Check();
 
-            AssertVersionMismatch(Assert.Single(diagnostics.Where(IsVersionMismatch)));
+            AssertVersionMismatch(Assert.Single(diagnostics, IsVersionMismatch));
         }
 
         [Fact]
