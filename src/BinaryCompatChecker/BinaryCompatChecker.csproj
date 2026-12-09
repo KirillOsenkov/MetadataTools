@@ -2,13 +2,13 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net11.0</TargetFrameworks>
     <RollForward>major</RollForward>
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <PropertyGroup>
-    <Version>1.0.47</Version>
+    <Version>1.0.48</Version>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>checkbinarycompat</ToolCommandName>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
