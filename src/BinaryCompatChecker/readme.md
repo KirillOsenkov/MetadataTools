@@ -148,6 +148,14 @@ The file is checked in and at runtime the tool checks that the real `BinaryCompa
 
 A clean baseline is an empty file (no diagnostics).
 
+### .NET Core assembly versions
+
+By design, the checker does not report a version mismatch for a .NET Core or .NET 5+ app when the resolved assembly has the same identity and a higher version. A lower version is still reported, and a higher version that lacks a required type or method still produces a missing-API diagnostic. This models the [default AssemblyLoadContext version rule](https://learn.microsoft.com/dotnet/core/dependency-loading/understanding-assemblyloadcontext#versioning-rules); it does not simulate custom loaders or predict which file the runtime will select.
+
+Include the managed application entry point in the scan. The checker follows its static references, including through .NET Standard libraries. Library-only inputs, libraries also reached from a scanned desktop or unknown entry point, and scans that include an app.config keep the original version checks. If a desktop or unknown host's dependency graph is incomplete because of excluded or unresolved assemblies, the scan also keeps the original version checks. The existing `-ignoreVersionMismatch` switch is broader: it can also hide downgrades.
+
+Version-mismatch messages include the referring assembly's version. If you have existing exact-text baselines, review those changed lines; `-ignoreSourceVersions` ignores just the source version during comparison.
+
 ### Baseline / report directories
 
 For repos that run the tool from multiple working directories but want to keep all baselines and reports together (e.g. CI artifacts), use:
@@ -351,3 +359,13 @@ CI builds can publish the "real" `BinaryCompatReport.txt` as a build artifact so
 
  * `BinaryCompatReport.Assemblies.txt` &mdash; the sorted list of all assembly files and their versions that the tool used as inputs. Specify the `-l` option to generate this file.
  * `BinaryCompatReport.ivt.txt` &mdash; list of all internal APIs consumed, grouped by the exposing `.dll` then by the consuming `.dll`. Specify the `-ivt` option to generate this file.
+
+## Tests
+
+`BinaryCompatChecker.Tests` uses xUnit, like `PEFile.Tests`, and references the checker project directly. Run it from the repository root:
+
+```text
+dotnet test src\BinaryCompatChecker.Tests\BinaryCompatChecker.Tests.csproj
+```
+
+The tests run on both checker target frameworks. They generate temporary assembly metadata to cover version upgrades and downgrades, host reachability, app.config handling, identity mismatches, and missing members. They do not require an installed `checkbinarycompat` tool.

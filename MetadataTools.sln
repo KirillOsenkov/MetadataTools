@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "mvid", "src\mvid\mvid.cspro
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FindUnusedMembers", "src\FindUnusedMembers\FindUnusedMembers.csproj", "{0CCA4FDE-F2F7-4A6E-B03F-571475904E32}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BinaryCompatChecker.Tests", "src\BinaryCompatChecker.Tests\BinaryCompatChecker.Tests.csproj", "{49A3337B-EF06-4D09-ACA3-937398FB0D68}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -75,6 +77,10 @@ Global
 		{0CCA4FDE-F2F7-4A6E-B03F-571475904E32}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0CCA4FDE-F2F7-4A6E-B03F-571475904E32}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0CCA4FDE-F2F7-4A6E-B03F-571475904E32}.Release|Any CPU.Build.0 = Release|Any CPU
+		{49A3337B-EF06-4D09-ACA3-937398FB0D68}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{49A3337B-EF06-4D09-ACA3-937398FB0D68}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{49A3337B-EF06-4D09-ACA3-937398FB0D68}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{49A3337B-EF06-4D09-ACA3-937398FB0D68}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
