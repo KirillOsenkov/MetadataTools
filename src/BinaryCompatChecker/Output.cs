@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Mono.Cecil;
 
 namespace BinaryCompatChecker;
 
@@ -281,7 +282,31 @@ Report file: {reportFile}");
     {
         int appConfigCount = appConfigFiles.Count;
         var allAppConfigNames = appConfigFiles.Select(f => f.FileName).ToArray();
-        bool isNetCoreApp = IsNetCoreApp();
+        var targetsNetCore = new Dictionary<AssemblyDefinition, bool>();
+        bool? isNetCoreApp = null;
+
+        // .NET Core and .NET 5+ load an assembly that has the same identity and a higher version
+        // than the referenced one. .NET Framework needs a binding redirect for that.
+        bool IsLoadedByNetCore(AssemblyDefinition referencer)
+        {
+            if (!targetsNetCore.TryGetValue(referencer, out bool referencerTargetsNetCore))
+            {
+                referencerTargetsNetCore = TargetsNetCore(referencer);
+                targetsNetCore[referencer] = referencerTargetsNetCore;
+            }
+
+            // An assembly that targets .NET Core can only be loaded by .NET Core.
+            if (referencerTargetsNetCore)
+            {
+                return true;
+            }
+
+            // A .NET Standard or .NET Framework assembly can be loaded by either runtime
+            // (.NET Core apps do contain net472 assemblies),
+            // so the entry points found in the scan are used instead.
+            isNetCoreApp ??= IsNetCoreApp();
+            return isNetCoreApp.Value;
+        }
 
         foreach (var versionMismatch in versionMismatchesByName.Values.SelectMany(list => list))
         {
@@ -292,15 +317,15 @@ Report file: {reportFile}");
 
             var expected = versionMismatch.ExpectedReference;
             var actual = versionMismatch.ActualAssembly.Name;
-            // Modern .NET (.NET Core / .NET 5+) permits same-identity upward binding in its default load context.
-            // Only apply this when every scanned entry point targets modern .NET.
-            // .NET Framework may require redirects; missing-API checks remain independent of version binding.
-            if (isNetCoreApp &&
-                actual.Version > expected.Version &&
+
+            // Missing types and members are checked separately,
+            // so a higher version that lacks a required API is still reported.
+            if (actual.Version > expected.Version &&
                 string.Equals(actual.Name, expected.Name, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(actual.Culture, expected.Culture, StringComparison.OrdinalIgnoreCase) &&
                 actual.IsWindowsRuntime == expected.IsWindowsRuntime &&
-                actual.GetToken() == expected.GetToken())
+                actual.GetToken() == expected.GetToken() &&
+                IsLoadedByNetCore(versionMismatch.Referencer))
             {
                 continue;
             }

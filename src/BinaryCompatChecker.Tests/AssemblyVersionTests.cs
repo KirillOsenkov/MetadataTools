@@ -12,6 +12,12 @@ namespace BinaryCompatChecker.Tests
     {
         private const string ModernFramework = ".NETCoreApp,Version=v8.0";
         private const string StandardFramework = ".NETStandard,Version=v2.0";
+        private const string DesktopFramework = ".NETFramework,Version=v4.8";
+
+        // Version mismatches are only reported for strong-named assemblies.
+        // The metadata needs a public key for that, and any bytes are accepted.
+        private static readonly byte[] PublicKey = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+
         private readonly string directory = Directory.CreateTempSubdirectory("checkbinarycompat-tests-").FullName;
 
         [Theory]
@@ -50,7 +56,7 @@ namespace BinaryCompatChecker.Tests
 
             if (desktopHost)
             {
-                WriteAssembly("DesktopApp", "1.0.0.0", ".NETFramework,Version=v4.8", consumer, entryPoint: true);
+                WriteAssembly("DesktopApp", "1.0.0.0", DesktopFramework, consumer, entryPoint: true);
             }
 
             if (unknownHost)
@@ -61,6 +67,62 @@ namespace BinaryCompatChecker.Tests
             var diagnostics = Check();
 
             AssertVersionMismatch(Assert.Single(diagnostics));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ModernReferencerDoesNotNeedModernHost(bool desktopHost)
+        {
+            var consumer = WriteConsumer("10.0.0.0", consumerFramework: ModernFramework);
+            if (desktopHost)
+            {
+                WriteAssembly("DesktopApp", "1.0.0.0", DesktopFramework, consumer, entryPoint: true);
+            }
+
+            var diagnostics = Check();
+
+            Assert.Empty(diagnostics);
+        }
+
+        [Fact]
+        public void ModernReferencerStillReportsDowngrade()
+        {
+            WriteConsumer("7.0.0.0", consumerFramework: ModernFramework);
+
+            var diagnostics = Check();
+
+            AssertVersionMismatch(Assert.Single(diagnostics));
+        }
+
+        [Theory]
+        [InlineData(false, false, true)]
+        [InlineData(true, false, false)]
+        [InlineData(true, true, true)]
+        public void DesktopReferencerUsesEntryPoints(bool modernHost, bool desktopHost, bool expectMismatch)
+        {
+            // .NET Core apps do contain net472 assemblies, so the referencer alone doesn't decide.
+            var consumer = WriteConsumer("10.0.0.0", consumerFramework: DesktopFramework);
+            if (modernHost)
+            {
+                WriteAssembly("ModernApp", "1.0.0.0", ModernFramework, consumer, entryPoint: true);
+            }
+
+            if (desktopHost)
+            {
+                WriteAssembly("DesktopApp", "1.0.0.0", DesktopFramework, consumer, entryPoint: true);
+            }
+
+            var diagnostics = Check();
+
+            if (expectMismatch)
+            {
+                AssertVersionMismatch(Assert.Single(diagnostics));
+            }
+            else
+            {
+                Assert.Empty(diagnostics);
+            }
         }
 
         [Theory]
@@ -97,12 +159,13 @@ namespace BinaryCompatChecker.Tests
                 line.Contains("Failed to resolve member reference 'System.Void Api::Required()'"));
         }
 
-        private AssemblyNameReference WriteConsumer(string dependencyVersion, bool includeRequiredMethod = true)
+        private AssemblyNameReference WriteConsumer(
+            string dependencyVersion, bool includeRequiredMethod = true, string consumerFramework = StandardFramework)
         {
             var dependency = WriteAssembly("Dependency", dependencyVersion, StandardFramework,
                 includeRequiredMethod: includeRequiredMethod);
             dependency.Version = new Version(8, 0, 0, 0);
-            return WriteAssembly("Consumer", "2.3.4.5", StandardFramework, dependency);
+            return WriteAssembly("Consumer", "2.3.4.5", consumerFramework, dependency);
         }
 
         private AssemblyNameReference WriteAssembly(
@@ -112,8 +175,7 @@ namespace BinaryCompatChecker.Tests
             var identity = new AssemblyNameDefinition(name, Version.Parse(version));
             if (name == "Dependency")
             {
-                // Only the public key is needed for these metadata-only fixtures.
-                identity.PublicKey = typeof(AssemblyDefinition).Assembly.GetName().GetPublicKey();
+                identity.PublicKey = PublicKey;
             }
 
             using var assembly = AssemblyDefinition.CreateAssembly(

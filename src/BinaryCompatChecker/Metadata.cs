@@ -508,17 +508,44 @@ public partial class Checker
         Enum = 0x55
     }
 
+    /// <summary>
+    /// Returns the shortened target framework, such as net472, netcoreapp8.0 or netstandard2.0.
+    /// </summary>
     public static string GetTargetFramework(AssemblyDefinition assemblyDefinition)
+    {
+        string name = GetTargetFrameworkName(assemblyDefinition);
+        if (name != null)
+        {
+            return ShortenTargetFramework(name);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the value of TargetFrameworkAttribute, such as ".NETCoreApp,Version=v8.0",
+    /// or null if the assembly doesn't have the attribute.
+    /// </summary>
+    public static string GetTargetFrameworkName(AssemblyDefinition assemblyDefinition)
     {
         var module = assemblyDefinition.MainModule;
         var targetFrameworkAttribute = module.GetCustomAttributes().FirstOrDefault(a => a.AttributeType.FullName == "System.Runtime.Versioning.TargetFrameworkAttribute");
         if (targetFrameworkAttribute != null)
         {
             var value = targetFrameworkAttribute.ConstructorArguments[0].Value;
-            return ShortenTargetFramework(value.ToString());
+            return value.ToString();
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Returns true if the assembly targets .NET Core or .NET 5+.
+    /// </summary>
+    public static bool TargetsNetCore(AssemblyDefinition assemblyDefinition)
+    {
+        string name = GetTargetFrameworkName(assemblyDefinition);
+        return name != null && name.StartsWith(".NETCoreApp,", StringComparison.Ordinal);
     }
 
     private static readonly Dictionary<string, string> targetFrameworkNames = new Dictionary<string, string>()

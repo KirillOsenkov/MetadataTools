@@ -431,11 +431,14 @@ Report file: {checkResult.ReportFile}");
             }
         }
 
+        /// <summary>
+        /// Returns true if at least one examined assembly has a managed entry point
+        /// and every assembly with a managed entry point targets .NET Core or .NET 5+.
+        /// </summary>
         private bool IsNetCoreApp()
         {
             var entryPoints = assemblyDefinitionsExamined.Where(a => a.MainModule.EntryPoint != null).ToArray();
-            return entryPoints.Length > 0 && entryPoints.All(a =>
-                GetTargetFramework(a)?.StartsWith("netcoreapp", StringComparison.Ordinal) == true);
+            return entryPoints.Length > 0 && entryPoints.All(a => TargetsNetCore(a));
         }
 
         public void CheckAssemblyReferenceVersion(

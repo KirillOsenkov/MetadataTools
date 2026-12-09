@@ -150,9 +150,20 @@ A clean baseline is an empty file (no diagnostics).
 
 ### .NET Core assembly versions
 
-By design, the checker does not report a version mismatch for a .NET Core or .NET 5+ app when the resolved assembly has the same identity and a higher version. A lower version remains subject to the existing version-mismatch checks and exclusions, and a higher version that lacks a required type or method still produces a missing-API diagnostic. This models the [default AssemblyLoadContext version rule](https://learn.microsoft.com/dotnet/core/dependency-loading/understanding-assemblyloadcontext#versioning-rules); it does not simulate custom loaders or predict which file the runtime will select.
+.NET Framework loads a strong-named assembly only if its version is equal to the referenced version, unless there is a binding redirect. .NET Core and .NET 5+ have no binding redirects: an assembly with the same name, culture and public key token is loaded if its version is equal to or higher than the referenced version (see [versioning rules](https://learn.microsoft.com/dotnet/core/dependency-loading/understanding-assemblyloadcontext#versioning-rules)).
 
-Include the managed application entry point in the scan. The rule applies only when every scanned entry point targets .NET Core or .NET 5+; library-only inputs and scans that also contain a .NET Framework or unknown entry point keep the original version checks. The existing `-ignoreVersionMismatch` switch is broader: it can also hide downgrades.
+For this reason a higher version of the same assembly is not reported as a version mismatch when the referencing assembly is loaded by .NET Core. The runtime is determined from the `TargetFrameworkAttribute` of the referencing assembly:
+
+| Referencing assembly targets | Higher version of the referenced assembly |
+|---|---|
+| .NET Core or .NET 5+ | Not reported. |
+| .NET Standard, .NET Framework, or no attribute | Not reported if the scan contains at least one assembly with a managed entry point and every such assembly targets .NET Core or .NET 5+. Otherwise checked as before. |
+
+.NET Framework is in the second row because .NET Core apps do contain assemblies that target .NET Framework, and those are loaded by .NET Core.
+
+A lower version is checked as before in both cases. A higher version that lacks a required type or member is still reported as a missing type or member. Custom `AssemblyLoadContext` implementations are not modeled.
+
+To get this behavior for .NET Standard and .NET Framework libraries, include the managed entry point of the app (such as `App.dll`) in the scan. A folder that is loaded by a .NET Framework process outside the scan, and that also contains a .NET Core entry point, is counted as a .NET Core app. The `-ignoreVersionMismatch` switch is broader: it also turns off the reporting of lower versions.
 
 ### Baseline / report directories
 
@@ -366,4 +377,4 @@ CI builds can publish the "real" `BinaryCompatReport.txt` as a build artifact so
 dotnet test src\BinaryCompatChecker.Tests\BinaryCompatChecker.Tests.csproj
 ```
 
-The tests run on both checker target frameworks. They generate temporary assembly metadata to cover version upgrades and downgrades, entry-point target frameworks, identity mismatches, and missing members. They do not require an installed `checkbinarycompat` tool.
+The tests run on both checker target frameworks. They generate temporary assembly metadata to cover version upgrades and downgrades, target frameworks of referencing assemblies and entry points, identity mismatches, and missing members. They do not require an installed `checkbinarycompat` tool.
